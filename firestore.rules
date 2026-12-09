@@ -1,0 +1,191 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global Primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(uid) {
+      return isVerifiedUser() && request.auth.uid == uid;
+    }
+
+    // Entity Validators
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPhotoSource(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'category', 'sourceType', 'imageUrl', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'category', 'sourceType', 'imageUrl', 'externalRef', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.category is string && data.category in ['yoga', 'sprint', 'martial_arts', 'dance', 'strength', 'api_import', 'custom']
+        && data.sourceType is string && data.sourceType in ['database_seed', 'api_ingest', 'external_api', 'upload']
+        && data.imageUrl is string && data.imageUrl.size() >= 1 && data.imageUrl.size() <= 1000
+        && (!('externalRef' in data) || (data.externalRef is string && data.externalRef.size() <= 200))
+        && data.status is string && data.status in ['pending', 'processed', 'archived']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPoseSkeleton(data) {
+      return data.keys().hasAll([
+          'ownerId', 'photoId', 'photoTitle', 'imageUrl', 'poseLabel',
+          'modelName', 'confidence', 'processingMs', 'landmarkCount',
+          'landmarks', 'metrics', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'photoId', 'photoTitle', 'imageUrl', 'poseLabel',
+          'modelName', 'confidence', 'processingMs', 'landmarkCount',
+          'landmarks', 'metrics', 'notes', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.photoId)
+        && data.photoTitle is string && data.photoTitle.size() >= 1 && data.photoTitle.size() <= 120
+        && data.imageUrl is string && data.imageUrl.size() >= 1 && data.imageUrl.size() <= 1000
+        && data.poseLabel is string && data.poseLabel.size() >= 1 && data.poseLabel.size() <= 120
+        && data.modelName is string && data.modelName.size() >= 1 && data.modelName.size() <= 80
+        && data.confidence is number && data.confidence >= 0 && data.confidence <= 1
+        && data.processingMs is number && data.processingMs >= 0 && data.processingMs <= 600000
+        && data.landmarkCount is number && data.landmarkCount >= 1 && data.landmarkCount <= 33
+        && data.landmarks is list && data.landmarks.size() >= 1 && data.landmarks.size() <= 33
+        && data.landmarks[0] is map
+        && data.metrics is map
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
+        && data.status is string && data.status in ['verified', 'archived']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidApiConnector(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'endpointUrl', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'endpointUrl', 'authHeaderName', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.endpointUrl is string && data.endpointUrl.size() >= 8 && data.endpointUrl.size() <= 500
+        && (!('authHeaderName' in data) || (data.authHeaderName is string && data.authHeaderName.size() <= 64))
+        && data.status is string && data.status in ['active', 'archived']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Users Collection (PII isolated to owner)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Photo Sources Collection
+    match /photoSources/{photoId} {
+      allow get: if isValidId(photoId) && isOwner(existing().ownerId);
+      allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(photoId)
+        && isVerifiedUser()
+        && isValidPhotoSource(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(photoId)
+        && isOwner(existing().ownerId)
+        && existing().status != 'archived'
+        && isValidPhotoSource(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'updatedAt'])
+        );
+      allow delete: if isValidId(photoId) && isOwner(existing().ownerId);
+    }
+
+    // Pose Skeletons Collection
+    match /poses/{poseId} {
+      allow get: if isValidId(poseId) && isOwner(existing().ownerId);
+      allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(poseId)
+        && isVerifiedUser()
+        && isValidPoseSkeleton(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(poseId)
+        && isOwner(existing().ownerId)
+        && existing().status != 'archived'
+        && isValidPoseSkeleton(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().photoId == existing().photoId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['poseLabel', 'notes', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        );
+      allow delete: if isValidId(poseId) && isOwner(existing().ownerId);
+    }
+
+    // External API Connectors Collection
+    match /apiConnectors/{connectorId} {
+      allow get: if isValidId(connectorId) && isOwner(existing().ownerId);
+      allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(connectorId)
+        && isVerifiedUser()
+        && isValidApiConnector(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(connectorId)
+        && isOwner(existing().ownerId)
+        && existing().status != 'archived'
+        && isValidApiConnector(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'endpointUrl', 'authHeaderName', 'status', 'updatedAt']);
+      allow delete: if isValidId(connectorId) && isOwner(existing().ownerId);
+    }
+  }
+}

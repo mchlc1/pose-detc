@@ -1,0 +1,235 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile isolated to the authenticated owner.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "email", "createdAt", "updatedAt"]
+    },
+    "PhotoSource": {
+      "title": "PhotoSource",
+      "description": "A source photograph registered from the photo database, local upload, or external API ready for ML skeleton extraction.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "enum": ["yoga", "sprint", "martial_arts", "dance", "strength", "api_import", "custom"],
+          "maxLength": 40
+        },
+        "sourceType": {
+          "type": "string",
+          "enum": ["database_seed", "api_ingest", "external_api", "upload"],
+          "maxLength": 32
+        },
+        "imageUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "externalRef": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "processed", "archived"],
+          "maxLength": 24
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "title", "category", "sourceType", "imageUrl", "status", "createdAt", "updatedAt"]
+    },
+    "PoseSkeleton": {
+      "title": "PoseSkeleton",
+      "description": "ML-generated human pose skeleton with 33 anatomical landmarks and joint biomechanics stored in Firestore.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "photoId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "photoTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "imageUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "poseLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "modelName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "confidence": {
+          "type": "number"
+        },
+        "processingMs": {
+          "type": "number"
+        },
+        "landmarkCount": {
+          "type": "number"
+        },
+        "landmarks": {
+          "type": "array",
+          "description": "Up to 33 anatomical keypoints from BlazePose PoseLandmarker"
+        },
+        "metrics": {
+          "type": "object",
+          "description": "Computed joint flexion angles and symmetry telemetry"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "status": {
+          "type": "string",
+          "enum": ["verified", "archived"],
+          "maxLength": 24
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "photoId",
+        "photoTitle",
+        "imageUrl",
+        "poseLabel",
+        "modelName",
+        "confidence",
+        "processingMs",
+        "landmarkCount",
+        "landmarks",
+        "metrics",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ApiConnector": {
+      "title": "ApiConnector",
+      "description": "Saved external database API endpoint configuration (no secrets stored in Firestore).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "endpointUrl": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 500
+        },
+        "authHeaderName": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "archived"],
+          "maxLength": 24
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "endpointUrl", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profile containing email and display metadata."
+    },
+    "/photoSources/{photoId}": {
+      "schema": { "$ref": "#/entities/PhotoSource" },
+      "description": "User-owned source photographs queued or processed by the ML skeleton generator."
+    },
+    "/poses/{poseId}": {
+      "schema": { "$ref": "#/entities/PoseSkeleton" },
+      "description": "ML-generated human pose skeleton landmarks and biomechanical metrics saved in Firestore."
+    },
+    "/apiConnectors/{connectorId}": {
+      "schema": { "$ref": "#/entities/ApiConnector" },
+      "description": "User-owned external database API endpoints for syncing photo datasets."
+    }
+  }
+}

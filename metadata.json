@@ -1,0 +1,6 @@
+{
+  "name": "KinetikPose",
+  "description": "Machine learning human pose skeleton generator with backend API ingestion and Firestore pose repository.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
